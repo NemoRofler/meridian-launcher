@@ -1,7 +1,7 @@
 {
   "name": "meridian-launcher",
   "productName": "Meridian Launcher",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Лаунчер сервера «Меридиан» — Minecraft 1.21.1 NeoForge",
   "author": "Meridian",
   "license": "MIT",
@@ -12,7 +12,7 @@
     "icon": "electron scripts/make-icon.js",
     "dist": "electron-builder --win nsis --x64 && node scripts/copy-exe.js",
     "dist:portable": "electron-builder --win portable --x64",
-    "test": "node --test tests/updater.test.js"
+    "test": "node --test tests/"
   },
   "build": {
     "appId": "ru.meridian.launcher",

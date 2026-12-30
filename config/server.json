@@ -13,10 +13,18 @@
     "minecraft": "1.21.1",
     "loader": "NeoForge",
     "loaderVersion": "21.1.219",
-    "build": "1.4.2"
+    "build": "1.4.3"
   },
   "links": {
     "discord": "https://discord.gg/9kQc9zNkjn"
+  },
+  "discord": {
+    "enabled": true,
+    "clientId": "",
+    "largeImageKey": "",
+    "largeImageText": "",
+    "launcherDetails": "В лаунчере",
+    "gameDetails": "В игре"
   },
   "skins": {
     "storeUrl": "https://mantledb.sh",
