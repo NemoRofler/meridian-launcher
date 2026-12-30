@@ -1,0 +1,71 @@
+{
+  "name": "meridian-launcher",
+  "productName": "Meridian Launcher",
+  "version": "1.4.0",
+  "description": "Лаунчер сервера «Меридиан» — Minecraft 1.21.1 NeoForge",
+  "author": "Meridian",
+  "license": "MIT",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "icon": "electron scripts/make-icon.js",
+    "dist": "electron-builder --win nsis --x64 && node scripts/copy-exe.js",
+    "dist:portable": "electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "ru.meridian.launcher",
+    "productName": "Meridian Launcher",
+    "copyright": "Meridian",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "config",
+        "to": "config"
+      }
+    ],
+    "asar": true,
+    "electronDist": "node_modules/electron/dist",
+    "compression": "normal",
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "Meridian-Launcher-win.exe",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Meridian Launcher",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "MeridianLauncher-portable.exe",
+      "requestExecutionLevel": "user"
+    }
+  },
+  "devDependencies": {
+    "@fontsource/manrope": "^6.0.0",
+    "@fontsource/unbounded": "^6.0.1",
+    "electron": "45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

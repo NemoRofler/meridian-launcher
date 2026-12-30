@@ -1,0 +1,33 @@
+{
+  "server": {
+    "name": "Меридиан",
+    "tagline": "Эпоха открытий",
+    "season": "Сезон I",
+    "address": "play.meridian-mc.ru",
+    "port": 25565,
+    "slots": 35,
+    "demoOnline": 32,
+    "demoStatus": false
+  },
+  "game": {
+    "minecraft": "1.21.1",
+    "loader": "NeoForge",
+    "loaderVersion": "21.1.219",
+    "build": "1.4.0"
+  },
+  "links": {
+    "discord": "https://discord.gg/9kQc9zNkjn"
+  },
+  "skins": {
+    "storeUrl": "https://mantledb.sh",
+    "namespace": "meridian-launcher-skins",
+    "key": "32ad475a760030e966147588cd2011930b3a242cbbcd548a44e1fa815be606a5",
+    "csl": {
+      "url": "https://cdn.modrinth.com/data/idMHQ4n2/versions/MIqTJrm5/CustomSkinLoader_Universal-15.2.jar",
+      "file": "CustomSkinLoader_Universal-15.2.jar",
+      "sha1": "3f9da8a0969866b264eab3519638e4a31c1e6c6f",
+      "version": "15.2",
+      "buildNumber": 42
+    }
+  }
+}

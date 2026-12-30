@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meridian Launcher</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body>
+  <!-- Экран загрузки -->
+  <div id="bootScreen" class="boot-screen">
+    <img src="assets/logo.svg" alt="" class="boot-logo">
+    <div class="boot-name">Меридиан</div>
+    <div class="boot-sub" id="bootText">Загрузка лаунчера…</div>
+    <div class="boot-bar"><span></span></div>
+  </div>
+
+  <div class="app" id="app">
+    <div class="window-drag" aria-hidden="true"></div>
+
+    <!-- ============================ SIDEBAR ============================ -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="assets/logo.svg" alt="" class="brand-logo">
+        <div class="brand-text">
+          <span class="brand-name">Меридиан</span>
+          <span class="brand-sub">Лаунчер</span>
+        </div>
+      </div>
+
+      <div class="sidebar-body">
+        <button class="profile-card" id="profileBtn" type="button">
+          <span class="profile-meta">
+            <strong id="profileName">NemoRofler</strong>
+            <span>Мой профиль</span>
+          </span>
+          <span class="profile-chev ic" data-icon="chevronRight"></span>
+        </button>
+
+        <div class="side-label">Сервер</div>
+        <button class="server-card" id="serverCard" type="button" title="На главную — к кнопке «Играть»">
+          <span class="server-emblem"><img src="assets/logo.svg" alt=""></span>
+          <span class="server-meta">
+            <strong id="serverName">Меридиан</strong>
+            <span>Основной сервер</span>
+          </span>
+          <span class="server-live" id="serverLive" title="Статус сервера"></span>
+        </button>
+
+        <nav class="nav" aria-label="Разделы лаунчера">
+          <button class="nav-item" data-page="mods" type="button">
+            <span class="nav-ic ic" data-icon="box"></span>
+            <span class="nav-text">Моды</span>
+          </button>
+          <button class="nav-item" data-page="settings" type="button">
+            <span class="nav-ic ic" data-icon="settings"></span>
+            <span class="nav-text">Настройки</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="build-card">
+          <div class="build-top">
+            <span class="build-label">Сборка <span id="buildVersion">1.4.0</span></span>
+            <span class="build-pct" id="buildPct">100%</span>
+          </div>
+          <div class="build-line">
+            <span class="build-dot" id="buildDot"></span>
+            <span id="buildStateText">Готова к запуску</span>
+          </div>
+          <div class="build-bar"><span id="buildBarFill"></span></div>
+        </div>
+        <div class="social-row">
+          <button class="social-btn" id="discordBtn" type="button">
+            <span class="ic" data-icon="discord"></span><span>Discord</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ============================ CONTENT ============================ -->
+    <main class="content">
+      <!-- ---------- HOME ---------- -->
+      <section class="view home-view is-active" id="view-home">
+        <div class="hero-art" aria-hidden="true"></div>
+        <div class="hero-shade" aria-hidden="true"></div>
+
+        <div class="hero-top">
+          <div class="status-pill" id="statusPill" title="Игроков на сервере сейчас">
+            <span class="status-dot"></span>
+            <span id="statusText">32 из 35 в игре</span>
+          </div>
+          <div class="hero-top-actions">
+            <button class="glass-btn" id="refreshStatusBtn" type="button" title="Обновить статус сервера">
+              <span class="ic" data-icon="refresh"></span>
+            </button>
+            <button class="glass-btn" id="homeDiscordBtn" type="button" title="Discord-сообщество">
+              <span class="ic" data-icon="discord"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hero-body">
+          <div class="hero-copy">
+            <div class="hero-eyebrow">
+              <span id="heroSeason">Сезон I</span>
+              <span class="hero-sep" aria-hidden="true">·</span>
+              <span id="heroTagline">Эпоха открытий</span>
+            </div>
+            <h1 class="hero-title">Меридиан</h1>
+            <p class="hero-desc">Собирайте команду, исследуйте новые земли и постройте свой Меридиан.</p>
+          </div>
+
+          <div class="hero-bottom">
+            <div class="play-row">
+              <button class="play-btn" id="playBtn" type="button">
+                <span class="play-ic ic" id="playIcon" data-icon="play"></span>
+                <span class="play-text" id="playLabel">Играть</span>
+              </button>
+              <div class="launch-status">
+                <div class="ls-title"><span class="ls-dot" id="lsDot"></span><span id="lsTitle">Сборка готова к запуску</span></div>
+                <div class="ls-detail" id="lsDetail">4 ГБ ОЗУ</div>
+              </div>
+              <button class="cancel-btn" id="cancelLaunchBtn" type="button" hidden>Отменить</button>
+            </div>
+
+            <div class="launch-progress" id="launchProgress" hidden>
+              <div class="lp-head"><span id="lpTitle">Проверка файлов</span><span id="lpPct">0%</span></div>
+              <div class="lp-track"><div class="lp-fill" id="lpFill"></div></div>
+              <div class="lp-meta" id="lpMeta" hidden>
+                <span id="lpFiles"></span>
+                <span id="lpSpeed"></span>
+              </div>
+            </div>
+
+            <div class="info-strip">
+              <div class="info-addr">
+                <div class="info-text">
+                  <span class="info-label">Адрес сервера</span>
+                  <strong id="serverAddress">play.meridian-mc.ru</strong>
+                </div>
+                <button class="copy-btn" id="copyIpBtn" type="button" title="Скопировать адрес">
+                  <span class="ic" data-icon="copy"></span>
+                </button>
+              </div>
+              <div class="info-divider"></div>
+              <div class="info-cells">
+                <div class="info-cell">
+                  <span class="info-label">Версия</span>
+                  <strong id="infoVersion">1.21.1</strong>
+                </div>
+                <div class="info-cell">
+                  <span class="info-label">Ядро</span>
+                  <strong id="infoLoader">NeoForge</strong>
+                </div>
+                <div class="info-cell">
+                  <span class="info-label">Пинг</span>
+                  <strong class="ping"><span class="ping-dot" id="pingDot"></span><span id="infoPing">24 мс</span></strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- MODS ---------- -->
+      <section class="view page-view" id="view-mods">
+        <header class="page-head">
+          <div>
+            <h2 class="page-title">Моды</h2>
+            <p class="page-sub" id="modsSub">Список модов сборки</p>
+          </div>
+          <div class="page-actions">
+            <button class="btn ghost" id="modsFolderBtn" type="button">
+              <span class="ic" data-icon="folder"></span><span>Открыть папку</span>
+            </button>
+          </div>
+        </header>
+        <div class="page-scroll">
+          <div class="mods-grid" id="modsGrid" hidden></div>
+          <div class="empty-state mods-empty" id="modsEmpty">
+            <span class="empty-ic ic" data-icon="box"></span>
+            <strong>Модов пока нет</strong>
+            <span>Список модов сборки появится здесь, когда вы их добавите</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ---------- SETTINGS ---------- -->
+      <section class="view page-view" id="view-settings">
+        <header class="page-head">
+          <div>
+            <h2 class="page-title">Настройки</h2>
+            <p class="page-sub">Параметры запуска, Java и папки игры</p>
+          </div>
+          <div class="page-actions">
+            <span class="dirty-badge" id="dirtyBadge" hidden>Есть несохранённые изменения</span>
+            <button class="btn ghost" id="resetSettingsBtn" type="button">
+              <span class="ic" data-icon="refresh"></span><span>Сбросить</span>
+            </button>
+            <button class="btn primary" id="saveSettingsBtn" type="button">
+              <span class="ic" data-icon="check"></span><span id="saveSettingsLabel">Сохранить</span>
+            </button>
+          </div>
+        </header>
+        <div class="page-scroll settings-scroll">
+          <div class="settings-grid">
+            <div class="settings-col">
+              <section class="panel">
+                <div class="panel-head">
+                  <div class="panel-titles">
+                    <h3>Оперативная память</h3>
+                    <p>Сколько ОЗУ выделить Minecraft</p>
+                  </div>
+                  <span class="value-pill" id="memoryValue">4 ГБ</span>
+                </div>
+                <div class="panel-body">
+                  <input type="range" id="memoryRange" class="range" min="2" max="16" step="1" value="4">
+                  <div class="range-scale"><span>2 ГБ</span><span>6 ГБ</span><span>10 ГБ</span><span>16 ГБ</span></div>
+                  <p class="hint" id="memoryHint">Рекомендуем 4–6 ГБ для сборки из 14 модов и шейдеров.</p>
+                </div>
+              </section>
+
+              <section class="panel">
+                <div class="panel-head">
+                  <div class="panel-titles">
+                    <h3>Java</h3>
+                    <p>Среда выполнения Minecraft</p>
+                  </div>
+                  <span class="java-status" id="javaStatus">Проверка…</span>
+                </div>
+                <div class="panel-body">
+                  <div class="field-row">
+                    <div class="input-wrap">
+                      <span class="ic" data-icon="folder"></span>
+                      <input id="javaPathInput" type="text" placeholder="Путь к java.exe" autocomplete="off" spellcheck="false">
+                    </div>
+                    <button class="btn ghost" id="detectJavaBtn" type="button">
+                      <span class="ic" data-icon="search"></span><span>Найти</span>
+                    </button>
+                  </div>
+                  <p class="hint" id="javaHint">Нужна Java 21 x64. При установке можно использовать установленную Java или скачать её в папку лаунчера.</p>
+                </div>
+              </section>
+
+              <section class="panel">
+                <div class="panel-head">
+                  <div class="panel-titles">
+                    <h3>Папка игры</h3>
+                    <p>Моды, миры и настройки Minecraft</p>
+                  </div>
+                </div>
+                <div class="panel-body">
+                  <div class="field-row">
+                    <div class="input-wrap">
+                      <span class="ic" data-icon="folder"></span>
+                      <input id="gameDirInput" type="text" readonly>
+                    </div>
+                    <button class="btn ghost" id="changeDirBtn" type="button">Изменить</button>
+                    <button class="btn ghost icon-only" id="openDirBtn" type="button" title="Открыть папку">
+                      <span class="ic" data-icon="external"></span>
+                    </button>
+                  </div>
+                  <p class="hint">Здесь хранятся сборка, моды и сохранения. Изменение папки вступит в силу после сохранения.</p>
+                </div>
+              </section>
+            </div>
+
+            <div class="settings-col">
+              <section class="panel">
+                <div class="panel-head">
+                  <div class="panel-titles">
+                    <h3>Запуск и поведение</h3>
+                    <p>Дополнительные параметры лаунчера</p>
+                  </div>
+                </div>
+                <div class="panel-body toggles">
+                  <div class="toggle-row">
+                    <div><strong>Закрывать лаунчер при запуске</strong><span>Сворачивать окно после старта игры</span></div>
+                    <button class="switch" role="switch" aria-checked="false" data-setting="closeOnLaunch" type="button"></button>
+                  </div>
+                  <div class="toggle-row">
+                    <div><strong>Полноэкранный режим</strong><span>Запускать Minecraft на весь экран</span></div>
+                    <button class="switch" role="switch" aria-checked="false" data-setting="fullscreen" type="button"></button>
+                  </div>
+                  <div class="toggle-row">
+                    <div><strong>Показывать консоль игры</strong><span>Окно с логами для диагностики</span></div>
+                    <button class="switch" role="switch" aria-checked="false" data-setting="showConsole" type="button"></button>
+                  </div>
+                  <div class="toggle-row">
+                    <div><strong>Проверять целостность файлов</strong><span>Сверять сборку перед каждым запуском</span></div>
+                    <button class="switch" role="switch" aria-checked="false" data-setting="autoVerify" type="button"></button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Window controls -->
+    <div class="window-controls">
+      <button class="win-btn" id="winMin" type="button" title="Свернуть"><span class="ic" data-icon="minus"></span></button>
+      <button class="win-btn" id="winMax" type="button" title="Развернуть"><span class="ic" id="winMaxIcon" data-icon="square"></span></button>
+      <button class="win-btn win-close" id="winClose" type="button" title="Закрыть"><span class="ic" data-icon="x"></span></button>
+    </div>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <dialog class="modal" id="profileDialog"></dialog>
+    <dialog class="modal" id="javaDialog"></dialog>
+  </div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/mods.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/modals.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
