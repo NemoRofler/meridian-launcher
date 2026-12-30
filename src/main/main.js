@@ -10,6 +10,8 @@ const crypto = require('crypto');
 const javaRuntime = require('./game/java');
 const skinShare = require('./game/skinshare');
 const { createGameLauncher } = require('./game/launcher');
+const { autoUpdater } = require('electron-updater');
+const { createUpdater } = require('./updater');
 
 app.setName('Meridian Launcher');
 // Dev-хук: отдельная папка данных (state, скины, Java) для тестовых запусков.
@@ -44,6 +46,7 @@ let content = { mods: [] };
 let stateFile = '';
 let demoOnline = 0;
 let gameLauncher = null;
+let updater = null;
 let skinApi = null;
 let skinApiReady = null;
 let skinSyncQueue = Promise.resolve();
@@ -519,6 +522,15 @@ function setupGameLauncher() {
   });
 }
 
+function setupUpdater() {
+  updater = createUpdater({
+    autoUpdater,
+    app,
+    getWindow: () => mainWindow
+  });
+  updater.init();
+}
+
 async function detectJavaInfo() {
   return javaRuntime.detectJava({
     userDataDir: app.getPath('userData'),
@@ -715,6 +727,12 @@ function registerIpc() {
 
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), name: app.getName(), electron: process.versions.electron }));
 
+  // Updater
+  ipcMain.handle('updater:state', () => (updater ? updater.getState() : null));
+  ipcMain.handle('updater:check', () => (updater ? updater.check() : null));
+  ipcMain.handle('updater:download', () => (updater ? updater.download() : null));
+  ipcMain.handle('updater:install', () => (updater ? updater.install() : false));
+
   // Launch / install
   ipcMain.handle('launch:start', () => startLaunch());
   ipcMain.handle('launch:cancel', () => cancelLaunch());
@@ -800,6 +818,7 @@ if (!gotLock) {
     registerIpc();
     createWindow();
     setupGameLauncher();
+    setupUpdater();
     if (process.env.MERIDIAN_CAPTURE_DIR) runCaptureHelper();
   });
 

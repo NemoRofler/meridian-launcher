@@ -59,5 +59,13 @@ contextBridge.exposeInMainWorld('meridian', {
 
   java: {
     detect: () => ipcRenderer.invoke('java:detect')
+  },
+
+  updater: {
+    state: () => ipcRenderer.invoke('updater:state'),
+    check: () => ipcRenderer.invoke('updater:check'),
+    download: () => ipcRenderer.invoke('updater:download'),
+    install: () => ipcRenderer.invoke('updater:install'),
+    onStatus: (cb) => on('updater:status', cb)
   }
 });
