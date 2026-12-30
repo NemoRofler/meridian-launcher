@@ -602,7 +602,7 @@
       navigate
     };
 
-    ['mods', 'settings', 'modals'].forEach((name) => {
+    ['mods', 'settings', 'modals', 'updater'].forEach((name) => {
       if (modules[name] && typeof modules[name].init === 'function') modules[name].init(appApi);
     });
 
@@ -660,6 +660,16 @@
         navigate('mods');
       } else if (view === 'settings') {
         navigate('settings');
+      } else if (view === 'update' || view === 'updatedownloading' || view === 'updatedownloaded' || view === 'updateerror') {
+        navigate('home');
+        const previews = {
+          update: { status: 'available', currentVersion: '1.4.1', version: '1.4.2' },
+          updatedownloading: { status: 'downloading', currentVersion: '1.4.1', version: '1.4.2', percent: 42, bytesPerSecond: 2500000 },
+          updatedownloaded: { status: 'downloaded', currentVersion: '1.4.1', version: '1.4.2', percent: 100 },
+          updateerror: { status: 'error', currentVersion: '1.4.1', version: '1.4.2', failedStage: 'download', error: 'disk full' }
+        };
+        if (modals) modals.closeAll();
+        if (modules.updater) modules.updater.preview(previews[view]);
       } else if (view === 'profile') {
         navigate('home');
         await wait(150);

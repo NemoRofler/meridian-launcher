@@ -63,6 +63,15 @@
       </div>
 
       <div class="sidebar-footer">
+        <div class="update-card" id="updateCard" hidden>
+          <div class="update-top">
+            <span class="update-title" id="updateTitle">Доступно обновление</span>
+            <span class="update-pct" id="updatePct"></span>
+          </div>
+          <div class="update-text" id="updateText"></div>
+          <div class="update-bar" id="updateBar" hidden><span id="updateBarFill"></span></div>
+          <button class="update-btn" id="updateBtn" type="button">Обновить</button>
+        </div>
         <div class="build-card">
           <div class="build-top">
             <span class="build-label">Сборка <span id="buildVersion">1.4.0</span></span>
@@ -297,6 +306,28 @@
                   </div>
                 </div>
               </section>
+
+              <section class="panel">
+                <div class="panel-head">
+                  <div class="panel-titles">
+                    <h3>О лаунчере</h3>
+                    <p>Версия и обновления</p>
+                  </div>
+                  <span class="value-pill" id="launcherVersion"></span>
+                </div>
+                <div class="panel-body">
+                  <div class="field-row">
+                    <div class="input-wrap">
+                      <span class="ic" data-icon="download"></span>
+                      <input id="updateStatusInput" type="text" readonly value="Проверка обновлений…">
+                    </div>
+                    <button class="btn ghost" id="checkUpdatesBtn" type="button">
+                      <span class="ic" data-icon="refresh"></span><span>Проверить</span>
+                    </button>
+                  </div>
+                  <p class="hint">Лаунчер сам проверяет обновления при запуске.</p>
+                </div>
+              </section>
             </div>
           </div>
         </div>
@@ -319,6 +350,7 @@
   <script src="js/mods.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/modals.js"></script>
+  <script src="js/updater.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
