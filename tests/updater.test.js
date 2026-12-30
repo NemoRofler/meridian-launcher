@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { createUpdater } = require('../src/main/updater');
+const { createUpdater, notesToText } = require('../src/main/updater');
 
 class FakeAutoUpdater extends EventEmitter {
   constructor() {
@@ -33,7 +33,8 @@ function setup(opts = {}) {
   const logger = { warn: (...args) => warnings.push(args) };
   const updater = createUpdater({
     autoUpdater: fake, app, getWindow: () => win,
-    checkDelayMs: opts.checkDelayMs ?? 5, logger
+    checkDelayMs: opts.checkDelayMs ?? 5, logger,
+    checkIntervalMs: opts.checkIntervalMs ?? 0
   });
   return { updater, fake, app, sent, win, warnings };
 }
@@ -44,7 +45,7 @@ test('init: настраивает autoDownload/autoInstallOnAppQuit и не п�
   assert.equal(fake.autoDownload, false);
   assert.equal(fake.autoInstallOnAppQuit, true);
   assert.deepEqual(updater.getState(), {
-    status: 'idle', currentVersion: '1.4.1', version: '', percent: 0,
+    status: 'idle', currentVersion: '1.4.1', version: '', notes: '', percent: 0,
     bytesPerSecond: 0, error: '', failedStage: ''
   });
   assert.equal(fake.checkCalls, 0);
@@ -144,6 +145,54 @@ test('download: ошибка -> error/download, повторный download() р
   state = await updater.download();
   assert.equal(fake.downloadCalls, 2);
   assert.equal(state.status, 'downloaded');
+});
+
+test('notesToText: убирает HTML и сущности, оставляет строки списка', () => {
+  const html = '<h3>Что нового</h3>\n<ul><li>Список изменений в карточке</li><li>Проверка по таймеру &amp; ещё</li></ul>';
+  assert.equal(notesToText(html), 'Что нового\n• Список изменений в карточке\n• Проверка по таймеру & ещё');
+  assert.equal(notesToText([{ version: '1.4.2', note: '<p>Одно</p>' }]), 'Одно');
+  assert.equal(notesToText(undefined), '');
+  assert.equal(notesToText(''), '');
+});
+
+test('notesToText: ограничивает длину и число строк', () => {
+  const many = Array.from({ length: 40 }, (_, i) => `строка ${i}`).join('<br>');
+  const lines = notesToText(many).split('\n');
+  assert.equal(lines.length, 12);
+  assert.ok(notesToText('я'.repeat(2000)).length <= 600);
+});
+
+test('update-available: заметки о версии попадают в состояние и в broadcast', async () => {
+  const { updater, fake, sent } = setup();
+  updater.init();
+  fake.onCheck = async () => {
+    fake.emit('update-available', { version: '1.4.2', releaseNotes: '<p>Новое</p><p>Ещё</p>' });
+  };
+  const state = await updater.check();
+  assert.equal(state.notes, 'Новое\nЕщё');
+  assert.equal(sent.at(-1)[1].notes, 'Новое\nЕщё');
+});
+
+test('periodic: сам проверяет обновления по таймеру', async () => {
+  const { updater, fake } = setup({ checkDelayMs: 1000, checkIntervalMs: 15 });
+  updater.init();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.ok(fake.checkCalls >= 1, `ожидалась проверка по таймеру, вызовов: ${fake.checkCalls}`);
+  updater.stop();
+});
+
+test('periodic: не проверяет, пока доступно обновление или идёт загрузка', async () => {
+  const { updater, fake } = setup({ checkDelayMs: 1000, checkIntervalMs: 15 });
+  fake.onCheck = async () => {
+    fake.emit('checking-for-update');
+    fake.emit('update-available', { version: '1.4.2' });
+  };
+  updater.init();
+  await updater.check();
+  assert.equal(fake.checkCalls, 1);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(fake.checkCalls, 1);
+  updater.stop();
 });
 
 test('check: во время загрузки повторная проверка игнорируется', async () => {

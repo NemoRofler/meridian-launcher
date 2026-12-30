@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('meridian', {
 
   launch: {
     start: () => ipcRenderer.invoke('launch:start'),
+    repair: () => ipcRenderer.invoke('launch:repair'),
     cancel: () => ipcRenderer.invoke('launch:cancel'),
     stop: () => ipcRenderer.invoke('launch:stop'),
     status: () => ipcRenderer.invoke('launch:status'),
@@ -51,6 +52,11 @@ contextBridge.exposeInMainWorld('meridian', {
   shell: {
     openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
     openGameDir: (target) => ipcRenderer.invoke('shell:openGameDir', target)
+  },
+
+  logs: {
+    open: (kind) => ipcRenderer.invoke('logs:open', kind),
+    openFolder: () => ipcRenderer.invoke('logs:openFolder')
   },
 
   dialog: {

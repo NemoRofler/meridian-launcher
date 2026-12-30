@@ -228,6 +228,28 @@
 
     els.saveBtn.addEventListener('click', save);
 
+    // «Проверить и исправить файлы» — запускает проверку без игры, прогресс на главной.
+    const repairBtn = document.getElementById('verifyRepairBtn');
+    if (repairBtn) {
+      repairBtn.addEventListener('click', async () => {
+        if (!A.startRepairFlow) return;
+        repairBtn.disabled = true;
+        try { await A.startRepairFlow(); } finally { repairBtn.disabled = false; }
+      });
+    }
+
+    const logBtn = document.getElementById('openGameLogBtn');
+    if (logBtn) {
+      logBtn.addEventListener('click', async () => {
+        try {
+          const res = await A.api.logs.open('latest');
+          if (!res || !res.ok) A.toast((res && res.error) || 'Файл лога ещё не создан', 'error', 3000);
+        } catch (_) {
+          A.toast('Не удалось открыть лог', 'error');
+        }
+      });
+    }
+
     syncUI();
   }
 

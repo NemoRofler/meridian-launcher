@@ -5,6 +5,7 @@
 
   let profileDialog;
   let javaDialog;
+  let errorDialog;
   let profileDraft = { nickname: '', skinFile: '', skinName: '', skinDataUrl: '' };
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -329,11 +330,73 @@
     if (javaDialog && javaDialog.open) javaDialog.close();
   }
 
+  /* ----------------------- Окно причины сбоя ----------------------- */
+
+  /**
+   * Показывает понятную причину сбоя запуска: заголовок, сообщение, подсказку
+   * и кнопки «Открыть лог» / «Папка логов».
+   */
+  function openError(info) {
+    if (!errorDialog) return;
+    const data = info && typeof info === 'object' ? info : { message: String(info || '') };
+    const title = data.title || 'Не удалось выполнить запуск';
+    const message = data.error || data.message || 'Неизвестная ошибка';
+    const hint = data.hint || '';
+    errorDialog.innerHTML = `
+      <div class="modal-card modal-card-sm">
+        <div class="modal-head">
+          <div>
+            <h2>${esc(title)}</h2>
+            <p>Лаунчер не смог завершить запуск игры</p>
+          </div>
+          <button class="modal-close" type="button" data-modal-close aria-label="Закрыть">${window.icon('x')}</button>
+        </div>
+        <div class="error-box">
+          <span class="error-box-ic ic">${window.icon('alert')}</span>
+          <div class="error-box-text">
+            <strong>Что случилось</strong>
+            <p>${esc(message)}</p>
+          </div>
+        </div>
+        ${hint ? `<div class="error-hint"><strong>Что делать</strong><p>${esc(hint)}</p></div>` : ''}
+        <div class="modal-actions error-actions">
+          <button class="btn ghost" type="button" id="errorOpenLogBtn">${window.icon('info')}<span>Открыть лог</span></button>
+          <button class="btn ghost" type="button" id="errorOpenLogsFolderBtn">${window.icon('folder')}<span>Папка логов</span></button>
+          <button class="btn primary" type="button" id="errorCloseBtn">${window.icon('check')}<span>Понятно</span></button>
+        </div>
+      </div>`;
+
+    errorDialog.querySelectorAll('[data-modal-close]').forEach((b) => b.addEventListener('click', () => errorDialog.close()));
+    const closeBtn = errorDialog.querySelector('#errorCloseBtn');
+    if (closeBtn) closeBtn.addEventListener('click', () => errorDialog.close());
+    const logBtn = errorDialog.querySelector('#errorOpenLogBtn');
+    if (logBtn) logBtn.addEventListener('click', async () => {
+      try {
+        const res = await A.api.logs.open('latest');
+        if (!res || !res.ok) A.toast((res && res.error) || 'Файл лога ещё не создан', 'error', 3000);
+      } catch (_) {
+        A.toast('Не удалось открыть лог', 'error');
+      }
+    });
+    const folderBtn = errorDialog.querySelector('#errorOpenLogsFolderBtn');
+    if (folderBtn) folderBtn.addEventListener('click', async () => {
+      try {
+        const res = await A.api.logs.openFolder();
+        if (!res || !res.ok) A.toast((res && res.error) || 'Не удалось открыть папку логов', 'error', 3000);
+      } catch (_) {
+        A.toast('Не удалось открыть папку логов', 'error');
+      }
+    });
+    if (!errorDialog.open) errorDialog.showModal();
+  }
+
   function init(app) {
     A = app;
     profileDialog = document.getElementById('profileDialog');
     javaDialog = document.getElementById('javaDialog');
+    errorDialog = document.getElementById('errorDialog');
     bindDialogBasics(profileDialog);
+    bindDialogBasics(errorDialog);
     if (javaDialog) {
       // Esc во время выбора Java отменяет установку, а не оставляет её висеть.
       javaDialog.addEventListener('cancel', async (e) => {
@@ -347,7 +410,8 @@
   function closeAll() {
     if (profileDialog && profileDialog.open) profileDialog.close();
     if (javaDialog && javaDialog.open) javaDialog.close();
+    if (errorDialog && errorDialog.open) errorDialog.close();
   }
 
-  M.modals = { init, openProfile, openJavaChoice, closeJavaChoice, closeAll };
+  M.modals = { init, openProfile, openJavaChoice, closeJavaChoice, openError, closeAll };
 })();

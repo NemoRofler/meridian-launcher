@@ -12,6 +12,7 @@ const skinShare = require('./game/skinshare');
 const { createGameLauncher } = require('./game/launcher');
 const { autoUpdater } = require('electron-updater');
 const { createUpdater } = require('./updater');
+const { createDiscordPresence } = require('./discord');
 
 app.setName('Meridian Launcher');
 // Dev-хук: отдельная папка данных (state, скины, Java) для тестовых запусков.
@@ -51,6 +52,7 @@ let skinApi = null;
 let skinApiReady = null;
 let skinSyncQueue = Promise.resolve();
 let lastUploadSig = '';
+let discordPresence = null;
 
 /* ------------------------------------------------------------------ */
 /* Config & state                                                      */
@@ -79,14 +81,16 @@ function loadConfig() {
     },
     game: { minecraft: '1.21.1', loader: 'NeoForge', loaderVersion: '21.1.219', build: '1.4.0' },
     links: { discord: 'https://discord.gg/9kQc9zNkjn' },
-    skins: { storeUrl: '', namespace: '', key: '', csl: {} }
+    skins: { storeUrl: '', namespace: '', key: '', csl: {} },
+    discord: { enabled: true, clientId: '', largeImageKey: '', largeImageText: '', launcherDetails: 'В лаунчере', gameDetails: 'В игре' }
   };
   const loaded = readJson(path.join(CONFIG_DIR, 'server.json'), {});
   config = {
     server: { ...fallback.server, ...(loaded.server || {}) },
     game: { ...fallback.game, ...(loaded.game || {}) },
     links: { ...fallback.links, ...(loaded.links || {}) },
-    skins: { ...fallback.skins, ...(loaded.skins || {}) }
+    skins: { ...fallback.skins, ...(loaded.skins || {}) },
+    discord: { ...fallback.discord, ...(loaded.discord || {}) }
   };
   const loadedContent = readJson(path.join(CONFIG_DIR, 'content.json'), { mods: [] });
   content = { mods: Array.isArray(loadedContent.mods) ? loadedContent.mods : [] };
@@ -512,14 +516,49 @@ function setupGameLauncher() {
     },
     getProfile: () => ({ nickname: state.profile.nickname }),
     getGameDir: () => state.settings.gameDir || defaultGameDir(),
+    getMods: () => content.mods,
     syncSkin: syncSkinToGameDir,
     onGameStarted: () => {
       // «Закрывать лаунчер при запуске» — сворачиваем окно, пока игрок в игре.
       if (state.settings.closeOnLaunch && !process.env.MERIDIAN_CAPTURE_DIR && mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.minimize();
       }
+      setDiscordActivity('game');
+    },
+    onGameStopped: () => {
+      setDiscordActivity('launcher');
     }
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Discord Rich Presence                                               */
+/* ------------------------------------------------------------------ */
+
+function discordActivity(kind) {
+  const d = (config && config.discord) || {};
+  const srv = (config && config.server) || {};
+  const game = (config && config.game) || {};
+  const activity = kind === 'game'
+    ? { details: d.gameDetails || 'В игре', state: `Minecraft ${game.minecraft || '1.21.1'} · ${game.loader || 'NeoForge'}` }
+    : { details: d.launcherDetails || 'В лаунчере', state: `${srv.name || 'Меридиан'} · ${srv.tagline || 'Лаунчер'}` };
+  if (d.largeImageKey) {
+    activity.largeImageKey = d.largeImageKey;
+    activity.largeImageText = d.largeImageText || `${srv.name || 'Меридиан'} — лаунчер`;
+  }
+  return activity;
+}
+
+function setDiscordActivity(kind) {
+  if (discordPresence) discordPresence.setActivity(discordActivity(kind));
+}
+
+function setupDiscord() {
+  const d = (config && config.discord) || {};
+  if (d.enabled === false) return;
+  // Без корректного clientId модуль сам напишет предупреждение и останется выключенным.
+  discordPresence = createDiscordPresence({ clientId: d.clientId, logger: console });
+  if (discordPresence.start()) discordPresence.setActivity(discordActivity('launcher'));
 }
 
 function setupUpdater() {
@@ -723,6 +762,29 @@ function registerIpc() {
     return { canceled: false, path: result.filePaths[0] };
   });
 
+  ipcMain.handle('logs:open', async (_event, kind) => {
+    const dir = state.settings.gameDir || defaultGameDir();
+    const primary = kind === 'launch'
+      ? path.join(dir, 'logs', 'meridian-launch.log')
+      : path.join(dir, 'logs', 'latest.log');
+    const fallback = path.join(dir, 'logs', 'meridian-launch.log');
+    const file = fs.existsSync(primary) ? primary : (kind !== 'launch' && fs.existsSync(fallback) ? fallback : primary);
+    if (!fs.existsSync(file)) return { ok: false, path: file, error: 'Файл лога ещё не создан' };
+    const err = await shell.openPath(file);
+    return { ok: !err, path: file, error: err || '' };
+  });
+
+  ipcMain.handle('logs:openFolder', async () => {
+    const dir = path.join(state.settings.gameDir || defaultGameDir(), 'logs');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const err = await shell.openPath(dir);
+      return { ok: !err, path: dir, error: err || '' };
+    } catch (err) {
+      return { ok: false, path: dir, error: err.message };
+    }
+  });
+
   ipcMain.handle('java:detect', () => detectJavaInfo());
 
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), name: app.getName(), electron: process.versions.electron }));
@@ -735,6 +797,7 @@ function registerIpc() {
 
   // Launch / install
   ipcMain.handle('launch:start', () => startLaunch());
+  ipcMain.handle('launch:repair', () => (gameLauncher ? gameLauncher.startRepair() : { ok: false, error: 'Модуль запуска ещё не готов' }));
   ipcMain.handle('launch:cancel', () => cancelLaunch());
   ipcMain.handle('launch:stop', () => stopLaunch());
   ipcMain.handle('launch:status', () => (gameLauncher ? gameLauncher.status() : null));
@@ -819,12 +882,16 @@ if (!gotLock) {
     createWindow();
     setupGameLauncher();
     setupUpdater();
+    setupDiscord();
     if (process.env.MERIDIAN_CAPTURE_DIR) runCaptureHelper();
   });
 
   app.on('will-quit', () => {
     if (skinApi) {
       try { skinApi.close(); } catch (_) { /* ignore */ }
+    }
+    if (discordPresence) {
+      try { discordPresence.destroy(); } catch (_) { /* ignore */ }
     }
   });
 

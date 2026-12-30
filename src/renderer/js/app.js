@@ -408,7 +408,16 @@
       L.filesTotal = 0;
       L.error = ev.error || ev.message || 'Неизвестная ошибка запуска';
       updateLaunchUI();
-      toast(L.error, 'error', 4600);
+      if (modules.modals && typeof modules.modals.openError === 'function') {
+        modules.modals.openError({
+          title: ev.title || 'Не удалось выполнить запуск',
+          error: ev.error || ev.message || '',
+          hint: ev.hint || '',
+          logFile: ev.logFile || ''
+        });
+      } else {
+        toast(L.error, 'error', 4600);
+      }
       refreshInstallStatus();
     }
   }
@@ -453,6 +462,29 @@
     } catch (err) {
       toast('Не удалось отменить запуск', 'error');
     }
+  }
+
+  /** Запустить проверку и исправление файлов; прогресс показывается на главной. */
+  async function startRepairFlow() {
+    let res;
+    try {
+      res = await api.launch.repair();
+    } catch (err) {
+      res = { ok: false, error: err && err.message ? err.message : 'Не удалось начать проверку' };
+    }
+    if (!res || !res.ok) {
+      toast((res && res.error) || 'Не удалось начать проверку файлов', 'error', 3600);
+      return false;
+    }
+    state.launch.phase = 'preparing';
+    state.launch.error = '';
+    state.launch.progress = 0;
+    state.launch.title = 'Проверка файлов сборки';
+    state.launch.detail = '';
+    state.launch.installing = true;
+    updateLaunchUI();
+    navigate('home');
+    return true;
   }
 
   /* ------------------------------ Ссылки ------------------------------ */
@@ -599,7 +631,8 @@
       openExternal,
       onSettingsChanged,
       onProfileChanged,
-      navigate
+      navigate,
+      startRepairFlow
     };
 
     ['mods', 'settings', 'modals', 'updater'].forEach((name) => {
@@ -662,14 +695,23 @@
         navigate('settings');
       } else if (view === 'update' || view === 'updatedownloading' || view === 'updatedownloaded' || view === 'updateerror') {
         navigate('home');
+        const notes = '• Моды сборки теперь скачиваются автоматически\n• Понятные причины ошибок и кнопка «Открыть лог»\n• Проверка свободного места перед установкой';
         const previews = {
-          update: { status: 'available', currentVersion: '1.4.1', version: '1.4.2' },
-          updatedownloading: { status: 'downloading', currentVersion: '1.4.1', version: '1.4.2', percent: 42, bytesPerSecond: 2500000 },
-          updatedownloaded: { status: 'downloaded', currentVersion: '1.4.1', version: '1.4.2', percent: 100 },
+          update: { status: 'available', currentVersion: '1.4.1', version: '1.4.2', notes },
+          updatedownloading: { status: 'downloading', currentVersion: '1.4.1', version: '1.4.2', percent: 42, bytesPerSecond: 2500000, notes },
+          updatedownloaded: { status: 'downloaded', currentVersion: '1.4.1', version: '1.4.2', percent: 100, notes },
           updateerror: { status: 'error', currentVersion: '1.4.1', version: '1.4.2', failedStage: 'download', error: 'disk full' }
         };
         if (modals) modals.closeAll();
         if (modules.updater) modules.updater.preview(previews[view]);
+      } else if (view === 'error') {
+        navigate('home');
+        await wait(150);
+        modals.openError({
+          title: 'Не хватает оперативной памяти',
+          error: 'Игра завершилась с ошибкой (код 1). java.lang.OutOfMemoryError: Java heap space',
+          hint: 'Увеличьте объём ОЗУ для игры в настройках лаунчера (например, до 6 ГБ) и закройте лишние программы.'
+        });
       } else if (view === 'profile') {
         navigate('home');
         await wait(150);

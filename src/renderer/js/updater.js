@@ -4,7 +4,7 @@
 
   const M = (window.MeridianModules = window.MeridianModules || {});
   let A = null;
-  let card, title, pct, text, bar, barFill, btn;
+  let card, title, pct, text, bar, barFill, btn, notesEl;
   let launcherVersion, statusInput, checkBtn;
   let lastState = { status: 'idle' };
   let busy = false;
@@ -15,12 +15,21 @@
     return `${(v / (1024 * 1024)).toFixed(1).replace('.', ',')} МБ/с`;
   }
 
+  function renderNotes(s) {
+    if (!notesEl) return;
+    const visible = ['available', 'downloading', 'downloaded'].includes(s.status);
+    const notes = visible && s.notes ? String(s.notes) : '';
+    notesEl.textContent = notes;
+    notesEl.hidden = !notes;
+  }
+
   function render(state) {
     const s = state && typeof state === 'object' ? state : { status: 'idle' };
     lastState = s;
     if (!card) return;
 
     if (launcherVersion) launcherVersion.textContent = s.currentVersion || '';
+    renderNotes(s);
 
     const visible = ['available', 'downloading', 'downloaded', 'error'].includes(s.status);
     card.hidden = !visible;
@@ -129,6 +138,7 @@
     title = document.getElementById('updateTitle');
     pct = document.getElementById('updatePct');
     text = document.getElementById('updateText');
+    notesEl = document.getElementById('updateNotes');
     bar = document.getElementById('updateBar');
     barFill = document.getElementById('updateBarFill');
     btn = document.getElementById('updateBtn');

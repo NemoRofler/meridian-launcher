@@ -35,7 +35,7 @@ function removeFile(file) {
 }
 
 /** GET-запрос с таймаутом и повторами; возвращает Response. */
-async function request(url, { signal, retries = 2, timeoutMs = 60000 } = {}) {
+async function request(url, { signal, retries = 2, timeoutMs = 60000, headers } = {}) {
   let lastErr = null;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     if (isAborted(signal)) throw abortError();
@@ -44,7 +44,7 @@ async function request(url, { signal, retries = 2, timeoutMs = 60000 } = {}) {
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const res = await fetch(url, { signal: controller.signal, redirect: 'follow' });
+      const res = await fetch(url, { signal: controller.signal, redirect: 'follow', headers });
       if (!res.ok) {
         const err = new Error(`Сервер вернул HTTP ${res.status}`);
         err.httpStatus = res.status;
@@ -84,7 +84,10 @@ async function fetchJson(url, { signal, timeoutMs = 30000 } = {}) {
 
 /**
  * Скачивает файл в dest. Если файл уже на месте и совпадает по размеру — пропускает.
- * Возвращает { skipped, size }. При ошибке или отмене временный файл удаляется.
+ * Недокачанный файл сохраняется как `<dest>.part` и докачивается при повторе
+ * (заголовок Range), если сервер поддерживает докачку. При ошибке контрольной
+ * суммы или размера временный файл удаляется и загрузка идёт с начала.
+ * Возвращает { skipped, size, resumed }.
  */
 async function downloadToFile(url, dest, { sha1, size, force = false, onProgress, onStart, onRetry, signal, timeoutMs = 120000, retries = 2 } = {}) {
   if (!url) throw new Error('Не указан адрес загрузки');
@@ -101,32 +104,72 @@ async function downloadToFile(url, dest, { sha1, size, force = false, onProgress
   }
 
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  const tmp = `${dest}.part-${process.pid}`;
-  // Убираем незавершённые временные файлы от прошлых запусков (например, после отмены).
+  const tmp = `${dest}.part`;
+  // Убираем старые временные файлы от прошлых версий и очень старые незавершённые загрузки.
   try {
     const dir = path.dirname(dest);
-    const prefix = `${path.basename(dest)}.part-`;
+    const base = path.basename(dest);
     for (const name of fs.readdirSync(dir)) {
-      if (name.startsWith(prefix)) removeFile(path.join(dir, name));
+      if (name.startsWith(`${base}.part-`)) {
+        removeFile(path.join(dir, name));
+      } else if (name === `${base}.part`) {
+        const full = path.join(dir, name);
+        try { if (Date.now() - fs.statSync(full).mtimeMs > 7 * 24 * 3600 * 1000) removeFile(full); } catch (_) { /* ignore */ }
+      }
     }
   } catch (_) { /* не критично */ }
   let lastErr = null;
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     if (isAborted(signal)) throw abortError();
-    removeFile(tmp);
     if (onRetry) onRetry(attempt);
     let cleanup = null;
     let fd = null;
     try {
-      const req = await request(url, { signal, timeoutMs, retries: 0 });
+      let have = Math.max(0, fileSize(tmp));
+      if (Number.isFinite(size) && size >= 0 && have > size) {
+        removeFile(tmp);
+        have = 0;
+      }
+      // Всё уже скачано в .part (например, оборвалось после последнего байта) — только проверяем.
+      if (have > 0 && Number.isFinite(size) && have === size) {
+        if (!sha1 || (await sha1File(tmp)) === sha1) {
+          try { fs.renameSync(tmp, dest); } catch (_) { removeFile(dest); fs.renameSync(tmp, dest); }
+          return { skipped: false, size: have, resumed: true };
+        }
+        removeFile(tmp);
+        have = 0;
+      }
+      if (have > 0 && !Number.isFinite(size) && sha1) {
+        try {
+          if ((await sha1File(tmp)) === sha1) {
+            fs.renameSync(tmp, dest);
+            return { skipped: false, size: have, resumed: true };
+          }
+        } catch (_) { /* перекачаем */ }
+        removeFile(tmp);
+        have = 0;
+      }
+
+      const req = await request(url, {
+        signal,
+        timeoutMs,
+        retries: 0,
+        headers: have > 0 ? { Range: `bytes=${have}-` } : undefined
+      });
       const res = req.res;
       cleanup = req.cleanup;
       if (!res.body) throw new Error('Пустой ответ сервера');
-      if (onStart) onStart(Number(res.headers.get('content-length')) || 0);
-      fd = fs.openSync(tmp, 'w');
+      let append = false;
+      if (have > 0) {
+        if (res.status === 206) append = true;
+        else { removeFile(tmp); have = 0; }
+      }
+      const contentLength = Number(res.headers.get('content-length')) || 0;
+      if (onStart) onStart(contentLength || 0);
+      fd = fs.openSync(tmp, append ? 'a' : 'w');
       const reader = res.body.getReader();
-      let total = 0;
+      let total = have;
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -141,11 +184,15 @@ async function downloadToFile(url, dest, { sha1, size, force = false, onProgress
       cleanup = null;
 
       if (Number.isFinite(size) && size >= 0 && total !== size) {
+        removeFile(tmp);
         throw new Error(`Размер файла не совпадает (ожидалось ${size}, получено ${total})`);
       }
       if (sha1) {
         const actual = await sha1File(tmp);
-        if (actual !== sha1) throw new Error('Файл повреждён (не совпала контрольная сумма)');
+        if (actual !== sha1) {
+          removeFile(tmp);
+          throw new Error('Файл повреждён (не совпала контрольная сумма)');
+        }
       }
       try {
         fs.renameSync(tmp, dest);
@@ -153,18 +200,20 @@ async function downloadToFile(url, dest, { sha1, size, force = false, onProgress
         removeFile(dest);
         fs.renameSync(tmp, dest);
       }
-      return { skipped: false, size: total };
+      return { skipped: false, size: total, resumed: have > 0 };
     } catch (err) {
       if (fd !== null) { try { fs.closeSync(fd); } catch (_) { /* ignore */ } }
       if (cleanup) cleanup();
-      removeFile(tmp);
       if (isAborted(signal) || err.code === 'ABORTED') throw abortError();
+      // 416: сервер не принял диапазон — начинаем файл заново на следующей попытке.
+      if (err.httpStatus === 416) removeFile(tmp);
       lastErr = err;
       if (attempt < retries) await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
     }
   }
   throw lastErr || new Error('Не удалось скачать файл');
 }
+
 
 /**
  * Параллельная загрузка списка файлов: [{ path, url, sha1, size, kind, label }].

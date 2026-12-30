@@ -69,6 +69,7 @@
             <span class="update-pct" id="updatePct"></span>
           </div>
           <div class="update-text" id="updateText"></div>
+          <div class="update-notes" id="updateNotes" hidden></div>
           <div class="update-bar" id="updateBar" hidden><span id="updateBarFill"></span></div>
           <button class="update-btn" id="updateBtn" type="button">Обновить</button>
         </div>
@@ -194,7 +195,7 @@
           <div class="empty-state mods-empty" id="modsEmpty">
             <span class="empty-ic ic" data-icon="box"></span>
             <strong>Модов пока нет</strong>
-            <span>Список модов сборки появится здесь, когда вы их добавите</span>
+            <span>Список модов сборки появится здесь, когда администратор добавит их в сборку. Лаунчер скачает и проверит их сам</span>
           </div>
         </div>
       </section>
@@ -277,6 +278,26 @@
                   <p class="hint">Здесь хранятся сборка, моды и сохранения. Изменение папки вступит в силу после сохранения.</p>
                 </div>
               </section>
+
+              <section class="panel">
+                <div class="panel-head">
+                  <div class="panel-titles">
+                    <h3>Файлы сборки</h3>
+                    <p>Проверка, исправление и логи</p>
+                  </div>
+                </div>
+                <div class="panel-body">
+                  <div class="field-row">
+                    <button class="btn ghost" id="verifyRepairBtn" type="button">
+                      <span class="ic" data-icon="shield"></span><span>Проверить и исправить файлы</span>
+                    </button>
+                    <button class="btn ghost" id="openGameLogBtn" type="button">
+                      <span class="ic" data-icon="info"></span><span>Открыть лог</span>
+                    </button>
+                  </div>
+                  <p class="hint">Лаунчер сверит файлы Minecraft, NeoForge и модов, скачает повреждённые и удалит устаревшие моды сервера. Игра при этом не запускается. Прогресс виден на главной странице.</p>
+                </div>
+              </section>
             </div>
 
             <div class="settings-col">
@@ -325,7 +346,7 @@
                       <span class="ic" data-icon="refresh"></span><span>Проверить</span>
                     </button>
                   </div>
-                  <p class="hint">Лаунчер сам проверяет обновления при запуске.</p>
+                  <p class="hint">Лаунчер сам проверяет обновления при запуске и затем каждые 30 минут.</p>
                 </div>
               </section>
             </div>
@@ -344,6 +365,7 @@
     <div class="toasts" id="toasts" aria-live="polite"></div>
     <dialog class="modal" id="profileDialog"></dialog>
     <dialog class="modal" id="javaDialog"></dialog>
+    <dialog class="modal" id="errorDialog"></dialog>
   </div>
 
   <script src="js/icons.js"></script>

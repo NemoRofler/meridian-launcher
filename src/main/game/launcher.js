@@ -8,6 +8,9 @@ const path = require('path');
 const mc = require('./minecraft');
 const java = require('./java');
 const dl = require('./download');
+const modsLib = require('./mods');
+const diskspace = require('./diskspace');
+const { describeError, extractErrorLine, analyzeFailure, describeFailure } = require('./errors');
 
 const THROTTLE_MS = 120;
 const PROFILE_FROM = 98;
@@ -47,24 +50,6 @@ function summarizeBad(bad) {
   return `${names.join(', ')}${more}` || 'неизвестные файлы';
 }
 
-function describeError(err) {
-  const msg = err && err.message ? err.message : String(err);
-  const code = err && err.code;
-  if (code === 'ENOSPC') return `Недостаточно места на диске (${msg})`;
-  if (code === 'EACCES' || code === 'EPERM') return `Нет доступа к папке игры или файлам (${msg})`;
-  if (code === 'ENOTDIR') return `Папка игры указана неверно (${msg})`;
-  return msg;
-}
-
-function extractErrorLine(tail) {
-  const lines = String(tail || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    if (/ERROR|FATAL|Exception|Error:|Caused by/i.test(lines[i])) return lines[i].slice(0, 220);
-  }
-  const last = lines[lines.length - 1];
-  return last ? last.slice(0, 220) : '';
-}
-
 /** Артефакты, которые установщик NeoForge генерирует в libraries/net/minecraft/client. */
 function findNeoForgeClientArtifacts(gameDir) {
   const base = path.join(mc.gamePaths(gameDir).librariesDir, 'net', 'minecraft', 'client');
@@ -95,8 +80,10 @@ function createGameLauncher(opts) {
     updateSettings,
     getProfile,
     getGameDir,
+    getMods,
     syncSkin,
-    onGameStarted
+    onGameStarted,
+    onGameStopped
   } = opts;
 
   let busy = false;
@@ -108,6 +95,86 @@ function createGameLauncher(opts) {
   let javaChoice = null;
   let stopRequested = false;
   let resolvedNeoForge = '';
+
+  /* ------------------------------ Моды ------------------------------ */
+
+  function modsList() {
+    if (typeof getMods === 'function') {
+      try { return getMods() || []; } catch (_) { return []; }
+    }
+    return (config.content && config.content.mods) || [];
+  }
+
+  /** Проверяет список модов и возвращает план загрузки. Бросает понятную ошибку при неверном конфиге. */
+  function modsPlan(gameDir) {
+    const list = modsList();
+    const errors = modsLib.validateMods(list);
+    if (errors.length) {
+      const err = new Error(`Ошибка в списке модов сборки: ${errors[0]}`);
+      err.title = 'Ошибка в списке модов сборки';
+      err.hint = 'Сообщите администратору сервера: мод в config/content.json описан неверно.';
+      throw err;
+    }
+    return modsLib.buildModsPlan(list, gameDir);
+  }
+
+  /** Удаляет устаревшие моды, которые ставил лаунчер, и сохраняет список установленных. */
+  function syncModsFolder(gameDir) {
+    const plan = modsPlan(gameDir);
+    const removed = modsLib.removeObsoleteMods(gameDir, plan);
+    if (removed.length) console.warn('[mods] Удалены устаревшие моды:', removed.join(', '));
+    modsLib.writeManifest(gameDir, plan);
+    return plan;
+  }
+
+  async function modsStage(rep, from, to, ctx) {
+    const { gameDir, signal } = ctx;
+    const plan = modsPlan(gameDir);
+    if (!plan.length) {
+      rep.stage('Моды сборки', from, to, { detail: 'Список модов сборки пуст' });
+      rep.finish({ filesDone: 0, filesTotal: 0 });
+    } else {
+      await downloadStage(rep, 'Загрузка модов сборки', from, to, plan, signal, {
+        detail: `Модов в сборке: ${plan.length}`
+      });
+    }
+    syncModsFolder(gameDir);
+    return plan;
+  }
+
+  /** Установка NeoForge с одной автоматической повторной попыткой. */
+  async function runNeoForge(rep, gameDir, version, javaPath, signal, from, to, { force = false } = {}) {
+    const np = mc.neoforgePaths(gameDir, version);
+    let lastErr = null;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      if (isAborted(signal)) throw makeAbortError();
+      if (attempt > 1) {
+        // Повтор: заново скачиваем установщик на случай повреждения и запускаем его принудительно.
+        try { fs.unlinkSync(np.installerJar); } catch (_) { /* мог не скачаться */ }
+      }
+      rep.stage(`Установка NeoForge ${version}`, from, to, {
+        detail: attempt === 1 ? 'Запуск установщика NeoForge…' : 'Установщик NeoForge не сработал — пробуем ещё раз…'
+      });
+      let lines = 0;
+      try {
+        return await mc.ensureNeoForgeInstalled(gameDir, version, javaPath, {
+          signal,
+          force: force || attempt > 1,
+          onProgress: (ev) => {
+            if (ev.phase === 'run-installer' && ev.line) {
+              lines += 1;
+              rep.update(Math.min(0.92, 0.04 + 0.88 * (1 - Math.exp(-lines / 55))), { detail: ev.line.slice(0, 120) });
+            }
+          }
+        });
+      } catch (err) {
+        if (isAborted(signal) || (err && err.code === 'ABORTED')) throw err;
+        lastErr = err;
+        console.warn(`[game] Установка NeoForge: попытка ${attempt} не удалась:`, err.message);
+      }
+    }
+    throw lastErr || new Error('Не удалось установить NeoForge');
+  }
 
   function neoforgeVersion() {
     if (resolvedNeoForge) return resolvedNeoForge;
@@ -406,6 +473,8 @@ function createGameLauncher(opts) {
         url: '', sha1: ''
       });
     }
+    // Моды сборки из config/content.json тоже сверяются и восстанавливаются.
+    for (const f of modsPlan(gameDir)) files.push(f);
     return { missing: false, files };
   }
 
@@ -461,27 +530,18 @@ function createGameLauncher(opts) {
       const a = from + ((to - from) * idx) / count;
       idx += 1;
       const b = from + ((to - from) * idx) / count;
-      rep.stage('Восстановление NeoForge', a, b, { detail: 'Переустанавливаем NeoForge…' });
-      const info = await java.inspectJava(ctx.javaPath);
-      if (!info || !info.compatible) throw new Error('Для восстановления NeoForge нужна Java 21 x64');
-      let lines = 0;
-      await mc.ensureNeoForgeInstalled(gameDir, version, info.path, {
-        signal,
-        force: true,
-        onProgress: (ev) => {
-          if (ev.phase === 'run-installer' && ev.line) {
-            lines += 1;
-            rep.update(Math.min(0.92, 0.04 + 0.88 * (1 - Math.exp(-lines / 55))), { detail: ev.line.slice(0, 120) });
-          }
-        }
-      });
+      // Java нужна только для переустановки NeoForge (в режиме проверки она могла не выбираться).
+      if (!ctx.javaPath || !fs.existsSync(ctx.javaPath)) {
+        ctx.javaPath = (await ensureJava(rep, a, b, signal)).path;
+      }
+      await runNeoForge(rep, gameDir, version, ctx.javaPath, signal, a, b, { force: true });
       rep.update(1, { speed: 0, force: true });
     }
   }
 
   /* ---------------------- Установка и подготовка ---------------------- */
 
-  async function runInstall(rep, ctx, javaReady) {
+  async function runInstall(rep, ctx, javaReady, opts = {}) {
     const { signal, gameDir, version } = ctx;
 
     if (!javaReady) ctx.javaPath = (await ensureJava(rep, 1, 7, signal)).path;
@@ -494,7 +554,16 @@ function createGameLauncher(opts) {
     const clientFiles = plan.filter((f) => f.kind === 'client');
     const libFiles = plan.filter((f) => ['library', 'native', 'assetIndex', 'logConfig'].includes(f.kind));
     const assetFiles = plan.filter((f) => f.kind === 'asset');
+    const modsFiles = modsPlan(gameDir);
+    const np = mc.neoforgePaths(gameDir, version);
     if (isAborted(signal)) throw makeAbortError();
+
+    // Проверка свободного места на диске до начала загрузки.
+    const needList = [...plan, ...modsFiles, { path: np.installerJar, url: 'neoforge', size: 12 * 1024 * 1024 }];
+    let neededBytes = diskspace.pendingBytes(needList);
+    if (getSettings().javaMode === 'bundled') neededBytes += 60 * 1024 * 1024;
+    const space = diskspace.ensureFreeSpace(gameDir, neededBytes);
+    if (!space.ok) throw diskspace.diskSpaceError(space);
 
     if (clientFiles.length) await downloadStage(rep, 'Загрузка Minecraft 1.21.1', 7, 13, clientFiles, signal);
     else { rep.stage('Загрузка Minecraft 1.21.1', 7, 13, { detail: 'Клиент уже загружен' }); rep.finish(); }
@@ -504,7 +573,6 @@ function createGameLauncher(opts) {
     await downloadStage(rep, 'Загрузка ресурсов', 22, 57, assetFiles, signal);
 
     // 7. NeoForge: установщик и его установка.
-    const np = mc.neoforgePaths(gameDir, version);
     fs.mkdirSync(mc.gamePaths(gameDir).cacheDir, { recursive: true });
     const installerSize = dl.fileSize(np.installerJar);
     if (installerSize < 1024 * 1024) {
@@ -519,23 +587,17 @@ function createGameLauncher(opts) {
       rep.finish();
     }
 
-    rep.stage(`Установка NeoForge ${version}`, 59, 88, { detail: 'Запуск установщика NeoForge…' });
-    let lines = 0;
-    await mc.ensureNeoForgeInstalled(gameDir, version, ctx.javaPath, {
-      signal,
-      onProgress: (ev) => {
-        if (ev.phase === 'run-installer' && ev.line) {
-          lines += 1;
-          rep.update(Math.min(0.92, 0.04 + 0.88 * (1 - Math.exp(-lines / 55))), { detail: ev.line.slice(0, 120) });
-        }
-      }
-    });
+    await runNeoForge(rep, gameDir, version, ctx.javaPath, signal, 59, 84);
     rep.update(1, { speed: 0, force: true });
 
-    // 8. Проверка целостности.
-    const ver = await verifyStage(rep, 'Проверка целостности файлов', 88, 93, gameDir, version, signal);
+    // 8. Моды сборки из config/content.json.
+    await modsStage(rep, 84, 90, ctx);
+
+    // 9. Проверка целостности.
+    const ver = await verifyStage(rep, 'Проверка целостности файлов', 90, 94, gameDir, version, signal);
     if (ver.bad.length) {
-      await repairStage(rep, 93, 97, ctx, ver.bad);
+      ctx.repaired = (ctx.repaired || 0) + ver.bad.length;
+      await repairStage(rep, 94, 97, ctx, ver.bad);
       const re = await verifyStage(rep, 'Проверка целостности файлов', 97, 98, gameDir, version, signal);
       if (re.bad.length) {
         throw new Error(`После установки не прошли проверку файлы: ${summarizeBad(re.bad)}`);
@@ -543,12 +605,13 @@ function createGameLauncher(opts) {
     }
   }
 
-  async function runLaunchPreparation(rep, ctx) {
+  async function runLaunchPreparation(rep, ctx, opts = {}) {
     const { signal, gameDir, version } = ctx;
-    ctx.javaPath = (await ensureJava(rep, 1, 7, signal)).path;
+    // В режиме проверки файлов Java нужна только для восстановления NeoForge.
+    if (!opts.forceVerify) ctx.javaPath = (await ensureJava(rep, 1, 7, signal)).path;
 
     const settings = getSettings();
-    if (!settings.autoVerify) {
+    if (!settings.autoVerify && !opts.forceVerify) {
       rep.stage('Проверка целостности файлов', 8, 97, { detail: 'Автопроверка отключена в настройках' });
       rep.finish({ filesDone: 0, filesTotal: 0 });
       return;
@@ -557,10 +620,11 @@ function createGameLauncher(opts) {
     const ver = await verifyStage(rep, 'Проверка целостности файлов', 8, 88, gameDir, version, signal);
     if (ver.missingBase) {
       // version json или индекс ресурсов пропали между быстрой проверкой и сверкой — чиним установкой.
-      await runInstall(rep, ctx, true);
+      await runInstall(rep, ctx, Boolean(ctx.javaPath));
       return;
     }
     if (ver.bad.length) {
+      ctx.repaired = (ctx.repaired || 0) + ver.bad.length;
       await repairStage(rep, 88, 95, ctx, ver.bad);
       const re = await verifyStage(rep, 'Проверка целостности файлов', 95, 97, gameDir, version, signal);
       if (re.bad.length) {
@@ -581,9 +645,11 @@ function createGameLauncher(opts) {
     for (const dir of [gameDir, path.join(gameDir, 'mods'), path.join(gameDir, 'logs'), path.join(gameDir, 'saves'), p.librariesDir, p.assetsDir]) {
       fs.mkdirSync(dir, { recursive: true });
     }
+    // Убираем моды, которых больше нет в списке сборки, и запоминаем установленные.
+    syncModsFolder(gameDir);
     try { if (typeof syncSkin === 'function') await syncSkin(); } catch (_) { /* не критично */ }
 
-    if (!fs.existsSync(ctx.javaPath)) throw new Error(`Не найден java.exe: ${ctx.javaPath}`);
+    if (!ctx.javaPath || !fs.existsSync(ctx.javaPath)) throw new Error(`Не найден java.exe: ${ctx.javaPath || 'путь не указан'}`);
     const command = mc.buildLaunchCommand({
       gameDir,
       javaPath: ctx.javaPath,
@@ -620,8 +686,13 @@ function createGameLauncher(opts) {
         onExit: ({ code, signal: sig }) => {
           if (!settled) {
             settled = true;
-            const hint = handle ? extractErrorLine(handle.getTail()) : '';
-            reject(new Error(`Игра завершилась сразу после запуска (код ${code}).${hint ? ' ' + hint : ''}`));
+            const tail = handle ? handle.getTail() : '';
+            const known = analyzeFailure({ tail });
+            const hint = extractErrorLine(tail);
+            const err = new Error(`Игра завершилась сразу после запуска (код ${code}).${hint ? ' ' + hint : ''}`);
+            err.title = known ? known.title : 'Игра завершилась сразу после запуска';
+            err.hint = known ? known.hint : 'Откройте лог игры: в нём есть подробности ошибки.';
+            reject(err);
             return;
           }
           handleGameExit(handle, code, sig);
@@ -670,28 +741,39 @@ function createGameLauncher(opts) {
     stopRequested = false;
     const info = gameInfo;
     gameInfo = null;
+    const notifyStopped = () => { try { if (typeof onGameStopped === 'function') onGameStopped(); } catch (_) { /* ignore */ } };
     if (wasStop) {
       emit({ state: 'stopped', message: 'Игра остановлена', code });
+      notifyStopped();
       return;
     }
     if (code === 0) {
       emit({ state: 'stopped', message: 'Игра закрыта', code });
+      notifyStopped();
       return;
     }
-    const hint = extractErrorLine(handle.getTail());
+    const tail = handle.getTail();
+    const known = analyzeFailure({ tail });
+    const hint = extractErrorLine(tail);
     const logPath = (info && info.logFile) || '';
     emit({
       state: 'error',
-      error: `Игра завершилась с ошибкой (код ${code}).${hint ? ' ' + hint : ''}${logPath ? ` Лог: ${logPath}` : ''}`
+      title: known ? known.title : 'Игра завершилась с ошибкой',
+      error: `Игра завершилась с ошибкой (код ${code}).${hint ? ' ' + hint : ''}`,
+      hint: known ? known.hint : 'Откройте лог игры: в нём есть подробности ошибки.',
+      logFile: logPath
     });
+    notifyStopped();
   }
 
   /* ------------------------------- Поток ------------------------------- */
 
-  async function runFlow(abort) {
+  async function runFlow(abort, opts = {}) {
+    const launchAfter = opts.launch !== false;
     const signal = abort.signal;
     const rep = makeReporter();
-    let mode = 'launch';
+    let mode = launchAfter ? 'launch' : 'repair';
+    let ctx = null;
     try {
       const gameDir = getGameDir() || getSettings().gameDir;
       rep.stage('Проверка установленных компонентов', 0, 1, {
@@ -702,12 +784,25 @@ function createGameLauncher(opts) {
       if (isAborted(signal)) throw makeAbortError();
       const quick = mc.quickCheckInstalled(gameDir, version);
       const needInstall = !quick.installed;
-      mode = needInstall ? 'install' : 'launch';
+      mode = needInstall ? 'install' : (launchAfter ? 'launch' : 'repair');
       action = mode;
-      const ctx = { signal, gameDir, version };
+      ctx = { signal, gameDir, version, repaired: 0 };
 
       if (needInstall) await runInstall(rep, ctx);
-      else await runLaunchPreparation(rep, ctx);
+      else await runLaunchPreparation(rep, ctx, { forceVerify: !launchAfter });
+
+      if (!launchAfter) {
+        // Режим «Проверить и исправить файлы»: игру не запускаем.
+        syncModsFolder(gameDir);
+        const message = needInstall
+          ? 'Сборка установлена'
+          : (ctx.repaired > 0 ? `Восстановлено файлов: ${ctx.repaired}` : 'Все файлы в порядке');
+        emit({ state: 'stopped', message, code: 0, repair: true });
+        busy = false;
+        action = '';
+        abortController = null;
+        return;
+      }
 
       await prepareAndSpawn(rep, ctx);
     } catch (err) {
@@ -718,11 +813,21 @@ function createGameLauncher(opts) {
         choice.done(null);
       }
       if (aborted) {
-        emit({ state: 'cancelled', message: mode === 'install' ? 'Установка отменена' : 'Запуск отменён' });
+        emit({
+          state: 'cancelled',
+          message: mode === 'install' ? 'Установка отменена' : mode === 'repair' ? 'Проверка отменена' : 'Запуск отменён'
+        });
       } else {
-        const message = describeError(err);
-        console.error('[game] Ошибка:', message);
-        emit({ state: 'error', error: message });
+        const info = describeFailure(err);
+        console.error('[game] Ошибка:', info.title, '—', info.message);
+        const logsDir = ctx && ctx.gameDir ? path.join(ctx.gameDir, 'logs') : '';
+        emit({
+          state: 'error',
+          title: info.title,
+          error: info.message,
+          hint: info.hint,
+          logFile: logsDir ? path.join(logsDir, 'latest.log') : ''
+        });
       }
       busy = false;
       running = false;
@@ -745,11 +850,32 @@ function createGameLauncher(opts) {
     const abort = new AbortController();
     abortController = abort;
     setImmediate(() => {
-      runFlow(abort).catch((err) => {
+      runFlow(abort, { launch: true }).catch((err) => {
         console.error('[game] Необработанная ошибка:', err);
         busy = false;
         action = '';
-        emit({ state: 'error', error: describeError(err) });
+        const info = describeFailure(err);
+        emit({ state: 'error', title: info.title, error: info.message, hint: info.hint, logFile: '' });
+      });
+    });
+    return { ok: true };
+  }
+
+  /** Проверить файлы сборки и исправить повреждённые, не запуская игру. */
+  function startRepair() {
+    if (running) return { ok: false, error: 'Игра запущена — остановите её перед проверкой файлов' };
+    if (busy) return { ok: false, error: action === 'install' ? 'Установка уже выполняется' : 'Дождитесь завершения текущего действия' };
+    busy = true;
+    stopRequested = false;
+    const abort = new AbortController();
+    abortController = abort;
+    setImmediate(() => {
+      runFlow(abort, { launch: false }).catch((err) => {
+        console.error('[game] Необработанная ошибка:', err);
+        busy = false;
+        action = '';
+        const info = describeFailure(err);
+        emit({ state: 'error', title: info.title, error: info.message, hint: info.hint, logFile: '' });
       });
     });
     return { ok: true };
@@ -796,7 +922,7 @@ function createGameLauncher(opts) {
     };
   }
 
-  return { start, cancel, stop, chooseJava, status };
+  return { start, startRepair, cancel, stop, chooseJava, status };
 }
 
 module.exports = { createGameLauncher };
