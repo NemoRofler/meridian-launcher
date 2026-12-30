@@ -13,14 +13,14 @@
     "minecraft": "1.21.1",
     "loader": "NeoForge",
     "loaderVersion": "21.1.219",
-    "build": "1.4.4"
+    "build": "1.4.5"
   },
   "links": {
     "discord": "https://discord.gg/9kQc9zNkjn"
   },
   "discord": {
     "enabled": true,
-    "clientId": "",
+    "clientId": "1587929917113372930",
     "largeImageKey": "",
     "largeImageText": "",
     "launcherDetails": "В лаунчере",
