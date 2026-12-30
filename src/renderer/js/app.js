@@ -19,6 +19,7 @@
     server: { ok: false, online: 0, max: 0, ping: 0, demo: false, loading: false, error: '' },
     launch: {
       phase: 'idle', progress: 0, title: '', detail: '', error: '',
+      action: '',
       installing: false, speed: 0, filesDone: 0, filesTotal: 0
     }
   };
@@ -409,11 +410,14 @@
       L.error = ev.error || ev.message || 'Неизвестная ошибка запуска';
       updateLaunchUI();
       if (modules.modals && typeof modules.modals.openError === 'function') {
+        const wasRepair = L.action === 'repair';
         modules.modals.openError({
           title: ev.title || 'Не удалось выполнить запуск',
           error: ev.error || ev.message || '',
           hint: ev.hint || '',
-          logFile: ev.logFile || ''
+          logFile: ev.logFile || '',
+          retryLabel: wasRepair ? 'Повторить проверку' : 'Повторить запуск',
+          onRetry: () => (wasRepair ? startRepairFlow() : onPlayClick())
         });
       } else {
         toast(L.error, 'error', 4600);
@@ -448,6 +452,7 @@
       toast(state.launch.error, 'error', 4200);
     } else {
       state.launch.phase = 'preparing';
+      state.launch.action = 'launch';
       state.launch.error = '';
       state.launch.progress = 0;
       state.launch.title = 'Подготовка к запуску';
@@ -477,6 +482,7 @@
       return false;
     }
     state.launch.phase = 'preparing';
+    state.launch.action = 'repair';
     state.launch.error = '';
     state.launch.progress = 0;
     state.launch.title = 'Проверка файлов сборки';
@@ -710,7 +716,9 @@
         modals.openError({
           title: 'Не хватает оперативной памяти',
           error: 'Игра завершилась с ошибкой (код 1). java.lang.OutOfMemoryError: Java heap space',
-          hint: 'Увеличьте объём ОЗУ для игры в настройках лаунчера (например, до 6 ГБ) и закройте лишние программы.'
+          hint: 'Увеличьте объём ОЗУ для игры в настройках лаунчера (например, до 6 ГБ) и закройте лишние программы.',
+          retryLabel: 'Повторить запуск',
+          onRetry: () => {}
         });
       } else if (view === 'profile') {
         navigate('home');

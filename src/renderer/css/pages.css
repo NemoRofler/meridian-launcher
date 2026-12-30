@@ -110,6 +110,7 @@
 .hint { margin: 12px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-2); font-weight: 400; }
 
 .field-row { display: flex; gap: 8px; align-items: center; }
+.field-row.wrap { flex-wrap: wrap; }
 .input-wrap {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
   height: 36px; padding: 0 12px; border-radius: var(--r-md);

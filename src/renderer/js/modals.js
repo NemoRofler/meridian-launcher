@@ -334,7 +334,8 @@
 
   /**
    * Показывает понятную причину сбоя запуска: заголовок, сообщение, подсказку
-   * и кнопки «Открыть лог» / «Папка логов».
+   * и кнопки «Повторить», «Открыть лог», «Папка логов», «Собрать логи».
+   * data.onRetry — функция повторного запуска/проверки (необязательно).
    */
   function openError(info) {
     if (!errorDialog) return;
@@ -342,12 +343,14 @@
     const title = data.title || 'Не удалось выполнить запуск';
     const message = data.error || data.message || 'Неизвестная ошибка';
     const hint = data.hint || '';
+    const canRetry = typeof data.onRetry === 'function';
+    const retryLabel = data.retryLabel || 'Повторить';
     errorDialog.innerHTML = `
       <div class="modal-card modal-card-sm">
         <div class="modal-head">
           <div>
             <h2>${esc(title)}</h2>
-            <p>Лаунчер не смог завершить запуск игры</p>
+            <p>Лаунчер не смог завершить действие</p>
           </div>
           <button class="modal-close" type="button" data-modal-close aria-label="Закрыть">${window.icon('x')}</button>
         </div>
@@ -362,13 +365,35 @@
         <div class="modal-actions error-actions">
           <button class="btn ghost" type="button" id="errorOpenLogBtn">${window.icon('info')}<span>Открыть лог</span></button>
           <button class="btn ghost" type="button" id="errorOpenLogsFolderBtn">${window.icon('folder')}<span>Папка логов</span></button>
-          <button class="btn primary" type="button" id="errorCloseBtn">${window.icon('check')}<span>Понятно</span></button>
+          <button class="btn ghost" type="button" id="errorSaveLogsBtn">${window.icon('download')}<span>Собрать логи</span></button>
+          ${canRetry ? `<button class="btn primary" type="button" id="errorRetryBtn">${window.icon('refresh')}<span>${esc(retryLabel)}</span></button>` : ''}
+          <button class="btn ${canRetry ? 'ghost' : 'primary'}" type="button" id="errorCloseBtn">${window.icon('check')}<span>Понятно</span></button>
         </div>
       </div>`;
 
     errorDialog.querySelectorAll('[data-modal-close]').forEach((b) => b.addEventListener('click', () => errorDialog.close()));
     const closeBtn = errorDialog.querySelector('#errorCloseBtn');
     if (closeBtn) closeBtn.addEventListener('click', () => errorDialog.close());
+    const retryBtn = errorDialog.querySelector('#errorRetryBtn');
+    if (retryBtn) retryBtn.addEventListener('click', () => {
+      const action = data.onRetry;
+      errorDialog.close();
+      try { action(); } catch (_) { /* ошибку покажет сам запуск */ }
+    });
+    const saveLogsBtn = errorDialog.querySelector('#errorSaveLogsBtn');
+    if (saveLogsBtn) saveLogsBtn.addEventListener('click', async () => {
+      saveLogsBtn.disabled = true;
+      try {
+        const res = await A.api.logs.export();
+        if (!res || res.canceled) return;
+        if (!res.ok) A.toast((res && res.error) || 'Не удалось сохранить архив логов', 'error', 4200);
+        else A.toast(`Логи сохранены: ${res.path}`, 'success', 5200);
+      } catch (_) {
+        A.toast('Не удалось сохранить архив логов', 'error', 3600);
+      } finally {
+        saveLogsBtn.disabled = false;
+      }
+    });
     const logBtn = errorDialog.querySelector('#errorOpenLogBtn');
     if (logBtn) logBtn.addEventListener('click', async () => {
       try {

@@ -13,6 +13,7 @@ const { createGameLauncher } = require('./game/launcher');
 const { autoUpdater } = require('electron-updater');
 const { createUpdater } = require('./updater');
 const { createDiscordPresence } = require('./discord');
+const logexport = require('./game/logexport');
 
 app.setName('Meridian Launcher');
 // Dev-хук: отдельная папка данных (state, скины, Java) для тестовых запусков.
@@ -782,6 +783,43 @@ function registerIpc() {
       return { ok: !err, path: dir, error: err || '' };
     } catch (err) {
       return { ok: false, path: dir, error: err.message };
+    }
+  });
+
+  ipcMain.handle('logs:export', async () => {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+    const baseDir = app.getPath('documents') || app.getPath('userData');
+    const picked = await dialog.showSaveDialog(mainWindow, {
+      title: 'Сохранить логи',
+      defaultPath: path.join(baseDir, `Meridian-logs-${stamp}.zip`),
+      filters: [{ name: 'Архив ZIP', extensions: ['zip'] }]
+    });
+    if (picked.canceled || !picked.filePath) return { canceled: true };
+    let filePath = picked.filePath;
+    if (!/\.zip$/i.test(filePath)) filePath += '.zip';
+    try {
+      const result = logexport.exportLogArchive({
+        gameDir: state.settings.gameDir || defaultGameDir(),
+        userDataDir: app.getPath('userData'),
+        info: {
+          date: now.toISOString(),
+          version: app.getVersion(),
+          electron: process.versions.electron,
+          platform: process.platform,
+          arch: process.arch,
+          build: config.game.build,
+          minecraft: config.game.minecraft,
+          loader: config.game.loader,
+          loaderVersion: config.game.loaderVersion
+        },
+        date: now
+      });
+      fs.writeFileSync(filePath, result.buffer);
+      return { ok: true, path: filePath, files: result.files, count: result.files.length };
+    } catch (err) {
+      return { ok: false, error: `Не удалось сохранить архив логов: ${err.message}` };
     }
   });
 

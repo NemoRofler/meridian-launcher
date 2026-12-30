@@ -287,15 +287,18 @@
                   </div>
                 </div>
                 <div class="panel-body">
-                  <div class="field-row">
+                  <div class="field-row wrap">
                     <button class="btn ghost" id="verifyRepairBtn" type="button">
                       <span class="ic" data-icon="shield"></span><span>Проверить и исправить файлы</span>
                     </button>
                     <button class="btn ghost" id="openGameLogBtn" type="button">
                       <span class="ic" data-icon="info"></span><span>Открыть лог</span>
                     </button>
+                    <button class="btn ghost" id="exportLogsBtn" type="button">
+                      <span class="ic" data-icon="download"></span><span>Собрать логи</span>
+                    </button>
                   </div>
-                  <p class="hint">Лаунчер сверит файлы Minecraft, NeoForge и модов, скачает повреждённые и удалит устаревшие моды сервера. Игра при этом не запускается. Прогресс виден на главной странице.</p>
+                  <p class="hint">Лаунчер сверит файлы Minecraft, NeoForge и модов, скачает повреждённые и удалит устаревшие моды сервера. Игра при этом не запускается. Прогресс виден на главной странице. Кнопка «Собрать логи» сохраняет лог игры, лог запуска, crash-reports и настройки в один ZIP-архив.</p>
                 </div>
               </section>
             </div>
@@ -322,7 +325,7 @@
                     <button class="switch" role="switch" aria-checked="false" data-setting="showConsole" type="button"></button>
                   </div>
                   <div class="toggle-row">
-                    <div><strong>Проверять целостность файлов</strong><span>Сверять сборку перед каждым запуском</span></div>
+                    <div><strong>Проверять файлы перед запуском</strong><span>Сверять целостность сборки и модов перед каждым запуском</span></div>
                     <button class="switch" role="switch" aria-checked="false" data-setting="autoVerify" type="button"></button>
                   </div>
                 </div>

@@ -14,6 +14,8 @@ const errors = require('../src/main/game/errors');
 const mods = require('../src/main/game/mods');
 const dl = require('../src/main/game/download');
 const discord = require('../src/main/discord');
+const zip = require('../src/main/game/zip');
+const logexport = require('../src/main/game/logexport');
 
 function tmpDir(prefix = 'meridian-test-') {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));

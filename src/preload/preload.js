@@ -56,7 +56,8 @@ contextBridge.exposeInMainWorld('meridian', {
 
   logs: {
     open: (kind) => ipcRenderer.invoke('logs:open', kind),
-    openFolder: () => ipcRenderer.invoke('logs:openFolder')
+    openFolder: () => ipcRenderer.invoke('logs:openFolder'),
+    export: () => ipcRenderer.invoke('logs:export')
   },
 
   dialog: {

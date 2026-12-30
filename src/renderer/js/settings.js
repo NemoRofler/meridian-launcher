@@ -250,6 +250,26 @@
       });
     }
 
+    const exportBtn = document.getElementById('exportLogsBtn');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', async () => {
+        exportBtn.disabled = true;
+        try {
+          const res = await A.api.logs.export();
+          if (!res || res.canceled) return;
+          if (!res.ok) {
+            A.toast((res && res.error) || 'Не удалось сохранить архив логов', 'error', 4200);
+            return;
+          }
+          A.toast(`Логи сохранены: ${res.path}`, 'success', 5200);
+        } catch (_) {
+          A.toast('Не удалось сохранить архив логов', 'error', 3600);
+        } finally {
+          exportBtn.disabled = false;
+        }
+      });
+    }
+
     syncUI();
   }
 
